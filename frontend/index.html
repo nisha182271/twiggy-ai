@@ -294,7 +294,7 @@ button { cursor: pointer; }
 </footer>
 
 <script>
-const API = "http://127.0.0.1:8000";
+const API = window.TWIGGY_API_URL || "http://127.0.0.1:8000";
 
 function makeSessionId() {
     let id = localStorage.getItem("twiggy_session_id");

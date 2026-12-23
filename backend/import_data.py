@@ -45,6 +45,7 @@ def validate_data(restaurants, dishes):
             )
 
 
+
 def import_data():
     print("Reading dataset...")
 
@@ -57,27 +58,21 @@ def import_data():
     print(f"Restaurants found: {len(restaurants)}")
     print(f"Dishes found: {len(dishes)}")
 
-    # Create database tables if they do not exist.
     Base.metadata.create_all(bind=engine)
 
     print("Importing records...")
 
-    # Replace existing restaurant and food dataset records.
+    # Update existing restaurants or insert new ones.
     with SessionLocal.begin() as db:
-        db.query(Food).delete(synchronize_session=False)
-        db.query(Restaurant).delete(synchronize_session=False)
+        for item in restaurants:
+            db.merge(Restaurant(**item))
 
-        db.add_all([
-            Restaurant(**item)
-            for item in restaurants
-        ])
-
+        # Ensure restaurants exist before importing foods.
         db.flush()
 
-        db.add_all([
-            Food(**item)
-            for item in dishes
-        ])
+        # Update existing foods or insert new ones.
+        for item in dishes:
+            db.merge(Food(**item))
 
     print("Import completed successfully!")
 
@@ -89,9 +84,5 @@ def import_data():
         if first_dish:
             print("Sample dish:", first_dish.id, first_dish.name)
             print("Restaurant ID:", first_dish.restaurant_id)
-
-        db.close()
-
-
 if __name__ == "__main__":
     import_data()

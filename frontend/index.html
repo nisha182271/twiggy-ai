@@ -252,7 +252,60 @@ button { cursor: pointer; }
                     <button class="chip" onclick="usePrompt('Find spicy chicken biryani in Hyderabad under 400 rupees')">🍛 Chicken biryani</button>
                 </div>
                 <div id="chat-status" class="status hidden"></div>
+
+                <div class="panel" style="margin-top:18px;padding:20px;">
+                    <h3>⚙️ My Food Preferences</h3>
+                    <p style="color:var(--muted);font-size:13px;">
+                        Save your preferences so Twiggy remembers them for future visits.
+                    </p>
+
+                    <label>Preferred city</label>
+                    <input id="pref-city" class="chat-input" placeholder="e.g. Bengaluru">
+
+                    <label style="display:block;margin-top:12px;">Food type</label>
+                    <select id="pref-veg" class="chat-input">
+                        <option value="">No preference</option>
+                        <option value="veg">Vegetarian</option>
+                        <option value="non-veg">Non-vegetarian</option>
+                        <option value="vegan">Vegan</option>
+                    </select>
+
+                    <label style="display:block;margin-top:12px;">Jain-friendly</label>
+                    <select id="pref-jain" class="chat-input">
+                        <option value="">No preference</option>
+                        <option value="true">Yes</option>
+                        <option value="false">No</option>
+                    </select>
+
+                    <label style="display:block;margin-top:12px;">Maximum budget (₹)</label>
+                    <input id="pref-price" class="chat-input" type="number" min="0" placeholder="e.g. 250">
+
+                    <label style="display:block;margin-top:12px;">Maximum spice level (0–5)</label>
+                    <select id="pref-spice" class="chat-input">
+                        <option value="">No preference</option>
+                        <option value="0">0 – No spice</option>
+                        <option value="1">1 – Mild</option>
+                        <option value="2">2 – Medium</option>
+                        <option value="3">3 – Spicy</option>
+                        <option value="4">4 – Very spicy</option>
+                        <option value="5">5 – Extra spicy</option>
+                    </select>
+
+                    <label style="display:block;margin-top:12px;">Allergens to exclude</label>
+                    <input id="pref-allergens" class="chat-input"
+                        placeholder="e.g. peanuts, dairy, gluten">
+
+                    <button class="primary" id="save-preferences-btn"
+                        type="button" style="margin-top:16px;width:100%;"
+                        onclick="savePreferences()">
+                        Save My Preferences
+                    </button>
+
+                    <div id="preferences-status" class="status hidden"></div>
+                </div>
+
             </div>
+
 
             <div class="results-heading">
                 <h3>Recommended for you</h3>
@@ -305,6 +358,91 @@ function makeSessionId() {
     return id;
 }
 const SESSION_ID = makeSessionId();
+
+async function loadPreferences() {
+    try {
+        const data = await api(
+            `/preferences/${encodeURIComponent(SESSION_ID)}`
+        );
+
+        const p = data.preferences;
+        if (!p) return;
+
+        document.getElementById("pref-city").value =
+            p.preferred_city || "";
+
+        document.getElementById("pref-veg").value =
+            p.veg_type || "";
+
+        document.getElementById("pref-jain").value =
+            p.jain_friendly === null ? "" : String(p.jain_friendly);
+
+        document.getElementById("pref-price").value =
+            p.max_price ?? "";
+
+        document.getElementById("pref-spice").value =
+            p.max_spice_level ?? "";
+
+        document.getElementById("pref-allergens").value =
+            (p.exclude_allergens || []).join(", ");
+
+    } catch (error) {
+        showStatus("preferences-status",
+            "Could not load saved preferences: " + error.message, true);
+    }
+}
+
+
+async function savePreferences() {
+    const button = document.getElementById("save-preferences-btn");
+
+    const city = document.getElementById("pref-city").value.trim();
+    const veg = document.getElementById("pref-veg").value;
+    const jain = document.getElementById("pref-jain").value;
+    const price = document.getElementById("pref-price").value;
+    const spice = document.getElementById("pref-spice").value;
+
+    const allergens = document.getElementById("pref-allergens").value
+        .split(",")
+        .map(item => item.trim().toLowerCase())
+        .filter(Boolean);
+
+    const preferences = {
+        preferred_city: city || null,
+        veg_type: veg || null,
+        jain_friendly: jain === "" ? null : jain === "true",
+        max_price: price === "" ? null : Number(price),
+        max_spice_level: spice === "" ? null : Number(spice),
+        exclude_allergens: allergens
+    };
+
+    if (preferences.max_price !== null &&
+        (!Number.isFinite(preferences.max_price) || preferences.max_price < 0)) {
+        showStatus("preferences-status", "Enter a valid budget.", true);
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Saving...";
+
+    try {
+        await api(`/preferences/${encodeURIComponent(SESSION_ID)}`, {
+            method: "PUT",
+            body: JSON.stringify(preferences)
+        });
+
+        showStatus("preferences-status",
+            "Your food preferences have been saved successfully!");
+
+    } catch (error) {
+        showStatus("preferences-status",
+            "Could not save preferences: " + error.message, true);
+    } finally {
+        button.disabled = false;
+        button.textContent = "Save My Preferences";
+    }
+}
+
 
 let currentRecommendations = [];
 
@@ -365,7 +503,10 @@ document.getElementById("chat-form").addEventListener("submit", async event => {
     try {
         const data = await api("/chat/", {
             method: "POST",
-            body: JSON.stringify({ message })
+            body: JSON.stringify({
+            message,
+            session_id: SESSION_ID
+        })
         });
 
         document.getElementById("chat-message").textContent = data.message || "Here are your recommendations.";
@@ -588,6 +729,7 @@ function scrollToCart() {
 }
 
 refreshCart();
+loadPreferences();
 </script>
 </body>
 </html>

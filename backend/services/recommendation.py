@@ -3,6 +3,29 @@ from backend.models.food import Food
 from backend.models.restaurant import Restaurant
 
 
+def normalize_allergen(value):
+    value = str(value).strip().lower()
+
+    aliases = {
+        "peanuts": "peanut",
+        "groundnut": "peanut",
+        "groundnuts": "peanut",
+        "milk": "dairy",
+        "lactose": "dairy",
+        "soya": "soy",
+        "eggs": "egg",
+        "tree nuts": "tree_nut",
+        "almond": "tree_nut",
+        "cashew": "tree_nut",
+        "walnut": "tree_nut",
+        "prawn": "shellfish",
+        "shrimp": "shellfish",
+        "crab": "shellfish",
+    }
+
+    return aliases.get(value, value)
+
+
 def recommend_foods(
     db,
     city=None,
@@ -48,20 +71,22 @@ def recommend_foods(
             Food.name.ilike(f"%{dish_query.strip()}%")
         )
 
+    # Normalize excluded allergens before filtering.
     excluded = {
-        item.strip().lower()
+        normalize_allergen(item)
         for item in (exclude_allergens or [])
-        if item.strip()
+        if str(item).strip()
     }
 
     results = query.all()
 
+    # Exclude dishes containing any matching allergen.
     if excluded:
         results = [
             (food, restaurant)
             for food, restaurant in results
             if not excluded.intersection(
-                allergen.lower()
+                normalize_allergen(allergen)
                 for allergen in (food.allergens or [])
             )
         ]

@@ -145,8 +145,7 @@ def search_food(
                 )
             ]
 
-        results = results[:50]
-
+        results = results[:10]
         return {
             "count": len(results),
             "results": [

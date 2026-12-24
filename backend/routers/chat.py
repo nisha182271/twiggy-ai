@@ -12,11 +12,15 @@ router = APIRouter(prefix="/chat", tags=["Twiggy AI Chat"])
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
+    session_id: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 @router.post("/")
 def chat(request: ChatRequest):
-    return chat_with_twiggy(request.message)
+    return chat_with_twiggy(
+        request.message,
+        session_id=request.session_id
+    )
 
 
 @router.get("/diagnostics")

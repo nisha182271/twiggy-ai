@@ -3,7 +3,7 @@ import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
+from backend.routers.preferences import router as preferences_router
 from backend.routers.chat import router as chat_router
 from backend.routers.cart import router as cart_router
 from backend.routers.catalog import router as catalog_router
@@ -43,7 +43,7 @@ app.include_router(chat_router)
 app.include_router(cart_router)
 app.include_router(orders_router)
 app.include_router(delivery_router)
-
+app.include_router(preferences_router)
 
 @app.get("/")
 def home():

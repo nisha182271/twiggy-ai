@@ -106,10 +106,46 @@ def understand_request(message: str):
     return preferences
 
 
-def chat_with_twiggy(message: str):
-    preferences = understand_request(message)
-    mcp_no_exact_matches = False
+#def chat_with_twiggy(message: str):
+def chat_with_twiggy(message: str, session_id: str | None = None):
 
+    preferences = understand_request(message)
+
+    # Load saved customer preferences.
+    if session_id:
+        db = SessionLocal()
+        try:
+            from backend.models.customer_preferences import CustomerPreference
+
+            saved = db.query(CustomerPreference).filter(
+                CustomerPreference.session_id == session_id
+            ).first()
+
+            if saved:
+                # Current search takes priority over saved defaults.
+                preferences["city"] = (
+                    preferences["city"] or saved.preferred_city
+                )
+                preferences["veg_type"] = (
+                    preferences["veg_type"] or saved.veg_type
+                )
+                if preferences["jain_friendly"] is None:
+                    preferences["jain_friendly"] = saved.jain_friendly
+
+                if preferences["max_price"] is None:
+                    preferences["max_price"] = saved.max_price
+
+                if preferences["max_spice_level"] is None:
+                    preferences["max_spice_level"] = saved.max_spice_level
+
+                preferences["exclude_allergens"] = list(dict.fromkeys(
+                    preferences["exclude_allergens"]
+                    + (saved.exclude_allergens or [])
+                ))
+        finally:
+            db.close()
+
+    mcp_no_exact_matches = False
     if not preferences["city"]:
         return {
             "message": "Which city would you like food recommendations for?",
@@ -152,7 +188,8 @@ def chat_with_twiggy(message: str):
                     "price": item["price"],
                     "rating": item["rating"],
                 }
-                for item in mcp_data.get("results", [])
+                #or item in mcp_data.get("results", [])
+                for item in mcp_data.get("results", [])[:10]
             ]
 
             if recommendations:

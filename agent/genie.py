@@ -181,8 +181,27 @@ def chat_with_twiggy(message: str):
             max_price=preferences["max_price"],
             max_spice_level=preferences["max_spice_level"],
             exclude_allergens=preferences["exclude_allergens"],
+            dish_query=preferences["dish_query"],
             limit=10,
         )
+
+        used_fallback = False
+
+        # If the requested dish is unavailable, find alternatives
+        # while keeping every other user preference.
+        if not results and preferences["dish_query"]:
+            results = recommend_foods(
+                db=db,
+                city=preferences["city"],
+                veg_type=preferences["veg_type"],
+                jain_friendly=preferences["jain_friendly"],
+                max_price=preferences["max_price"],
+                max_spice_level=preferences["max_spice_level"],
+                exclude_allergens=preferences["exclude_allergens"],
+                dish_query=None,
+                limit=10,
+            )
+            used_fallback = bool(results)
 
         recommendations = []
 
@@ -200,22 +219,25 @@ def chat_with_twiggy(message: str):
                 "allergens": food.allergens or [],
             })
 
-        return {
-            "message": (
-            f"Sorry, {preferences['dish_query']} is not available "
-            f"with your requested preferences. I found "
-            f"{len(recommendations)} alternative dishes instead."
-            if recommendations and mcp_no_exact_matches
-            else (
-                f"I found {len(recommendations)} recommendations for you."
-                if recommendations
-                else "I couldn't find matching dishes. Would you like to change your preferences?"
+        if used_fallback:
+            message = (
+                f"No {preferences['dish_query']} dishes matched all your "
+                f"preferences. Here are {len(recommendations)} alternatives "
+                f"that match your other preferences."
             )
-        ),
+        elif recommendations:
+            message = f"I found {len(recommendations)} recommendations for you."
+        else:
+            message = (
+                "I couldn't find matching dishes within those preferences. "
+                "Please try increasing your budget or changing your filters."
+            )
+
+        return {
+            "message": message,
             "search_source": "recommendation_engine",
             "preferences": preferences,
             "recommendations": recommendations,
         }
-
     finally:
         db.close()

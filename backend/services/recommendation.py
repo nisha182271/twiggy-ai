@@ -11,6 +11,7 @@ def recommend_foods(
     max_price=None,
     max_spice_level=None,
     exclude_allergens=None,
+    dish_query=None,
     limit=10,
 ):
     query = (
@@ -20,19 +21,32 @@ def recommend_foods(
     )
 
     if city:
-        query = query.filter(Restaurant.city.ilike(city.strip()))
+        query = query.filter(
+            Restaurant.city.ilike(city.strip())
+        )
 
     if veg_type:
-        query = query.filter(Food.veg_type == veg_type.strip().lower())
+        query = query.filter(
+            Food.veg_type == veg_type.strip().lower()
+        )
 
     if jain_friendly is not None:
-        query = query.filter(Food.jain_friendly == jain_friendly)
+        query = query.filter(
+            Food.jain_friendly == jain_friendly
+        )
 
     if max_price is not None:
         query = query.filter(Food.price <= max_price)
 
     if max_spice_level is not None:
-        query = query.filter(Food.spice_level <= max_spice_level)
+        query = query.filter(
+            Food.spice_level <= max_spice_level
+        )
+
+    if dish_query:
+        query = query.filter(
+            Food.name.ilike(f"%{dish_query.strip()}%")
+        )
 
     excluded = {
         item.strip().lower()
@@ -54,8 +68,8 @@ def recommend_foods(
 
     results.sort(
         key=lambda item: (
-            item[0].rating,
-            item[1].rating,
+            item[0].rating or 0,
+            item[1].rating or 0,
         ),
         reverse=True,
     )

@@ -31,6 +31,7 @@ def recommend_foods(
     city=None,
     veg_type=None,
     jain_friendly=None,
+    min_price = None,
     max_price=None,
     max_spice_level=None,
     exclude_allergens=None,
@@ -58,13 +59,14 @@ def recommend_foods(
             Food.jain_friendly == jain_friendly
         )
 
+    if min_price is not None:
+        query = query.filter(Food.price >= min_price)
+
     if max_price is not None:
         query = query.filter(Food.price <= max_price)
 
     if max_spice_level is not None:
-        query = query.filter(
-            Food.spice_level <= max_spice_level
-        )
+        query = query.filter(Food.spice_level <= max_spice_level)
 
     if dish_query:
         query = query.filter(

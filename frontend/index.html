@@ -256,18 +256,25 @@ button { cursor: pointer; }
                 <div class="panel" style="margin-top:18px;padding:20px;">
                     <h3>⚙️ My Food Preferences</h3>
                     <p style="color:var(--muted);font-size:13px;">
-                        Save your preferences so Twiggy remembers them for future visits.
+                        Choose from available menu options. Your saved preferences will be remembered.
                     </p>
 
-                    <label>Preferred city</label>
-                    <input id="pref-city" class="chat-input" placeholder="e.g. Bengaluru">
+                    <label>City</label>
+                    <select id="pref-city" class="chat-input">
+                        <option value="">All available cities</option>
+                    </select>
 
                     <label style="display:block;margin-top:12px;">Food type</label>
                     <select id="pref-veg" class="chat-input">
                         <option value="">No preference</option>
                         <option value="veg">Vegetarian</option>
-                        <option value="non-veg">Non-vegetarian</option>
-                        <option value="vegan">Vegan</option>
+                        <option value="nonveg">Non-vegetarian</option>
+                        <option value="egg">Egg</option>
+                    </select>
+
+                    <label style="display:block;margin-top:12px;">Dish</label>
+                    <select id="pref-dish" class="chat-input">
+                        <option value="">All dishes</option>
                     </select>
 
                     <label style="display:block;margin-top:12px;">Jain-friendly</label>
@@ -277,9 +284,23 @@ button { cursor: pointer; }
                         <option value="false">No</option>
                     </select>
 
-                    <label style="display:block;margin-top:12px;">Maximum budget (₹)</label>
-                    <input id="pref-price" class="chat-input" type="number" min="0" placeholder="e.g. 250">
+                    <label style="display:block;margin-top:12px;">Price range</label>
 
+                    <div style="margin-top:10px;">
+                        <label for="pref-min-price">Minimum price: <span id="min-price-value">₹0</span></label>
+                        <input id="pref-min-price" type="range" min="0" max="1000" value="0"
+                            style="width:100%;">
+                    </div>
+
+                    <div style="margin-top:10px;">
+                        <label for="pref-max-price">Maximum price: <span id="max-price-value">₹1000</span></label>
+                        <input id="pref-max-price" type="range" min="0" max="1000" value="1000"
+                            style="width:100%;">
+                    </div>
+
+                    <p id="price-range-info" style="font-size:12px;color:var(--muted);">
+                        Select a city, food type and dish to see available prices.
+                    </p>
                     <label style="display:block;margin-top:12px;">Maximum spice level (0–5)</label>
                     <select id="pref-spice" class="chat-input">
                         <option value="">No preference</option>
@@ -292,8 +313,9 @@ button { cursor: pointer; }
                     </select>
 
                     <label style="display:block;margin-top:12px;">Allergens to exclude</label>
-                    <input id="pref-allergens" class="chat-input"
-                        placeholder="e.g. peanuts, dairy, gluten">
+                    <div id="pref-allergens" style="margin-top:8px;">
+                        Loading allergens...
+                    </div>
 
                     <button class="primary" id="save-preferences-btn"
                         type="button" style="margin-top:16px;width:100%;"
@@ -301,10 +323,14 @@ button { cursor: pointer; }
                         Save My Preferences
                     </button>
 
+                    <button class="primary" id="apply-filters-btn"
+                        type="button" style="margin-top:10px;width:100%;"
+                        onclick="applyPreferenceFilters()">
+                        Apply Filters
+                    </button>
+
                     <div id="preferences-status" class="status hidden"></div>
                 </div>
-
-            </div>
 
 
             <div class="results-heading">
@@ -347,7 +373,10 @@ button { cursor: pointer; }
 </footer>
 
 <script>
-const API = "https://twiggy-ai-no8v.onrender.com";
+const API = window.location.hostname === "localhost" ||
+            window.location.hostname === "127.0.0.1"
+    ? "http://127.0.0.1:8000"
+    : "https://twiggy-ai-no8v.onrender.com";
 
 function makeSessionId() {
     let id = localStorage.getItem("twiggy_session_id");
@@ -358,6 +387,26 @@ function makeSessionId() {
     return id;
 }
 const SESSION_ID = makeSessionId();
+
+
+
+function updateDishOptions(dishes) {
+    const select = document.getElementById("pref-dish");
+    const previousValue = select.value;
+
+    select.innerHTML = '<option value="">All dishes</option>';
+
+    dishes.forEach(dish => {
+        const option = document.createElement("option");
+        option.value = dish;
+        option.textContent = dish;
+        select.appendChild(option);
+    });
+
+    if (dishes.includes(previousValue)) {
+        select.value = previousValue;
+    }
+}
 
 async function loadPreferences() {
     try {
@@ -383,29 +432,153 @@ async function loadPreferences() {
         document.getElementById("pref-spice").value =
             p.max_spice_level ?? "";
 
-        document.getElementById("pref-allergens").value =
-            (p.exclude_allergens || []).join(", ");
+        document.querySelectorAll(".allergen-option").forEach(checkbox => {
+            checkbox.checked = (p.exclude_allergens || [])
+                .includes(checkbox.value);
+        });
 
     } catch (error) {
-        showStatus("preferences-status",
-            "Could not load saved preferences: " + error.message, true);
+        showStatus(
+            "preferences-status",
+            "Could not load saved preferences: " + error.message,
+            true
+        );
     }
 }
+async function loadFilterOptions() {
+    try {
+        const data = await api("/catalog/filter-options");
 
+        const citySelect = document.getElementById("pref-city");
+        citySelect.innerHTML = '<option value="">All available cities</option>';
 
+        (data.cities || []).forEach(city => {
+            const option = document.createElement("option");
+            option.value = city;
+            option.textContent = city;
+            citySelect.appendChild(option);
+        });
+
+        const allergensContainer = document.getElementById("pref-allergens");
+        allergensContainer.innerHTML = "";
+
+        (data.allergens || []).forEach(allergen => {
+            const label = document.createElement("label");
+            label.style.display = "block";
+
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.value = allergen;
+            checkbox.className = "allergen-option";
+
+            label.appendChild(checkbox);
+            label.appendChild(document.createTextNode(" " + allergen));
+            allergensContainer.appendChild(label);
+        });
+
+        updateDishOptions(data.dishes || []);
+
+    } catch (error) {
+        showStatus("preferences-status", error.message, true);
+    }
+}
+async function updatePriceRange() {
+    const city = document.getElementById("pref-city").value;
+    const veg = document.getElementById("pref-veg").value;
+    const dish = document.getElementById("pref-dish").value;
+
+    const params = new URLSearchParams();
+
+    if (city) params.set("city", city);
+    if (veg) params.set("veg_type", veg);
+    if (dish) params.set("dish_query", dish);
+
+    const info = document.getElementById("price-range-info");
+    const minSlider = document.getElementById("pref-min-price");
+    const maxSlider = document.getElementById("pref-max-price");
+
+    try {
+        info.textContent = "Loading actual prices...";
+
+        const data = await api(
+            `/catalog/filter-options?${params.toString()}`
+        );
+
+        const min = Number(data.price_range.min);
+        const max = Number(data.price_range.max);
+
+        if (data.price_range.min === 0 && data.price_range.max === 0) {
+            minSlider.min = 0;
+            minSlider.max = 0;
+            minSlider.value = 0;
+
+            maxSlider.min = 0;
+            maxSlider.max = 0;
+            maxSlider.value = 0;
+
+            info.textContent = "No matching dishes found.";
+            document.getElementById("min-price-value").textContent = "₹0";
+            document.getElementById("max-price-value").textContent = "₹0";
+            return;
+        }
+
+        minSlider.min = min;
+        minSlider.max = max;
+        minSlider.value = min;
+
+        maxSlider.min = min;
+        maxSlider.max = max;
+        maxSlider.value = max;
+
+        document.getElementById("min-price-value").textContent = "₹" + min;
+        document.getElementById("max-price-value").textContent = "₹" + max;
+
+        info.textContent =
+            `Actual database prices: ₹${min} – ₹${max}`;
+
+    } catch (error) {
+        info.textContent = "Could not load prices: " + error.message;
+    }
+}
+document.getElementById("pref-city").addEventListener("change", updatePriceRange);
+document.getElementById("pref-veg").addEventListener("change", updatePriceRange);
+document.getElementById("pref-dish").addEventListener("change", updatePriceRange);
+
+document.getElementById("pref-min-price").addEventListener("input", function () {
+    const minSlider = this;
+    const maxSlider = document.getElementById("pref-max-price");
+
+    if (Number(minSlider.value) > Number(maxSlider.value)) {
+        maxSlider.value = minSlider.value;
+    }
+
+    document.getElementById("min-price-value").textContent = "₹" + minSlider.value;
+    document.getElementById("max-price-value").textContent = "₹" + maxSlider.value;
+});
+
+document.getElementById("pref-max-price").addEventListener("input", function () {
+    const maxSlider = this;
+    const minSlider = document.getElementById("pref-min-price");
+
+    if (Number(maxSlider.value) < Number(minSlider.value)) {
+        minSlider.value = maxSlider.value;
+    }
+
+    document.getElementById("min-price-value").textContent = "₹" + minSlider.value;
+    document.getElementById("max-price-value").textContent = "₹" + maxSlider.value;
+});
 async function savePreferences() {
     const button = document.getElementById("save-preferences-btn");
 
-    const city = document.getElementById("pref-city").value.trim();
+    const city = document.getElementById("pref-city").value;
     const veg = document.getElementById("pref-veg").value;
     const jain = document.getElementById("pref-jain").value;
-    const price = document.getElementById("pref-price").value;
+    const price = document.getElementById("pref-max-price").value;
     const spice = document.getElementById("pref-spice").value;
 
-    const allergens = document.getElementById("pref-allergens").value
-        .split(",")
-        .map(item => item.trim().toLowerCase())
-        .filter(Boolean);
+    const allergens = Array.from(
+        document.querySelectorAll(".allergen-option:checked")
+    ).map(checkbox => checkbox.value);
 
     const preferences = {
         preferred_city: city || null,
@@ -431,18 +604,15 @@ async function savePreferences() {
             body: JSON.stringify(preferences)
         });
 
-        showStatus("preferences-status",
-            "Your food preferences have been saved successfully!");
+        showStatus("preferences-status", "Your food preferences have been saved successfully!");
 
     } catch (error) {
-        showStatus("preferences-status",
-            "Could not save preferences: " + error.message, true);
+        showStatus("preferences-status", error.message, true);
     } finally {
         button.disabled = false;
         button.textContent = "Save My Preferences";
     }
 }
-
 
 let currentRecommendations = [];
 
@@ -578,6 +748,80 @@ function renderRecommendations(items) {
     });
 }
 
+async function applyPreferenceFilters() {
+    const button = document.getElementById("apply-filters-btn");
+
+    const city = document.getElementById("pref-city").value;
+    const veg = document.getElementById("pref-veg").value;
+    const jain = document.getElementById("pref-jain").value;
+    const minPrice = document.getElementById("pref-min-price").value;
+    const maxPrice = document.getElementById("pref-max-price").value;
+    const spice = document.getElementById("pref-spice").value;
+    const dish = document.getElementById("pref-dish").value;
+
+    const allergens = Array.from(
+        document.querySelectorAll(".allergen-option:checked")
+    ).map(checkbox => checkbox.value);
+
+    if (Number(minPrice) > Number(maxPrice)) {
+        showStatus("preferences-status", "Minimum price cannot exceed maximum price.", true);
+        return;
+    }
+
+    const params = new URLSearchParams();
+
+    if (city) params.set("city", city);
+    if (veg) params.set("veg_type", veg);
+    if (jain !== "") params.set("jain_friendly", jain);
+    params.set("min_price", minPrice);
+    params.set("max_price", maxPrice);
+    if (spice !== "") params.set("max_spice_level", spice);
+    if (dish) params.set("dish_query", dish);
+    if (allergens.length) {
+        params.set("exclude_allergens", allergens.join(","));
+    }
+
+    params.set("limit", "50");
+
+    button.disabled = true;
+    button.textContent = "Applying...";
+
+    try {
+        const data = await api(
+            `/catalog/foods/recommend?${params.toString()}`
+        );
+
+        const items = (data.recommendations || []).map(item => ({
+            ...item.dish,
+            dish_id: item.dish.id,
+            dish_name: item.dish.name,
+            food_id: item.dish.id,
+            food_name: item.dish.name,
+            restaurant: item.restaurant.name,
+            restaurant_name: item.restaurant.name
+        }));
+
+        currentRecommendations = items;
+        renderRecommendations(items);
+
+        document.getElementById("chat-message").textContent =
+            items.length
+                ? `Found ${items.length} dishes matching your filters.`
+                : "No dishes match these filters. Try changing your selections.";
+
+        showStatus(
+            "preferences-status",
+            `${items.length} matching dishes found.`
+        );
+
+    } catch (error) {
+        showStatus("preferences-status", error.message, true);
+    } finally {
+        button.disabled = false;
+        button.textContent = "Apply Filters";
+    }
+}
+
 async function addFood(food) {
     const foodId = food.dish_id || food.food_id;
     if (!foodId) {
@@ -629,7 +873,17 @@ function renderCart(cart) {
     `).join("");
 
     document.getElementById("cart-total").textContent = money(cart.total_amount);
+    const maxPriceSlider = document.getElementById("pref-max-price");
 
+    if (p.max_price !== null && p.max_price !== undefined) {
+        maxPriceSlider.value = Math.min(
+            Number(p.max_price),
+            Number(maxPriceSlider.max)
+        );
+
+        document.getElementById("max-price-value").textContent =
+            "₹" + maxPriceSlider.value;
+    }
     container.querySelectorAll("button[data-action]").forEach(button => {
         button.addEventListener("click", () => {
             const item = items.find(entry => entry.food_id === button.dataset.id);
@@ -729,7 +983,7 @@ function scrollToCart() {
 }
 
 refreshCart();
-loadPreferences();
+loadFilterOptions().then(() => loadPreferences());
 </script>
 </body>
 </html>

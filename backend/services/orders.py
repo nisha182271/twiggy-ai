@@ -1,14 +1,11 @@
-
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-
 from backend.models.cart import Cart
 from backend.models.food import Food
 from backend.models.restaurant import Restaurant
 from backend.models.order import Order, OrderItem
-
-
+#rom backend.services.order_learning import get_customer_learning
 def create_order(db: Session, session_id: str):
     cart = db.scalar(
         select(Cart).where(
@@ -18,10 +15,7 @@ def create_order(db: Session, session_id: str):
     )
 
     if cart is None or not cart.items:
-        raise HTTPException(
-            status_code=400,
-            detail="Your cart is empty.",
-        )
+        raise HTTPException(status_code=400, detail="Your cart is empty.")
 
     order_items = []
     total_amount = 0.0
@@ -77,16 +71,7 @@ def create_order(db: Session, session_id: str):
     db.flush()
 
     for item in order_items:
-        db.add(
-            OrderItem(
-                order_id=order.id,
-                food_id=item["food_id"],
-                food_name=item["food_name"],
-                quantity=item["quantity"],
-                unit_price=item["unit_price"],
-                subtotal=item["subtotal"],
-            )
-        )
+        db.add(OrderItem(order_id=order.id, **item))
 
     db.commit()
     db.refresh(order)
@@ -104,6 +89,8 @@ def create_order(db: Session, session_id: str):
             else "Please confirm your order before it is placed."
         ),
     }
+
+
 def confirm_order(
     db: Session,
     order_id: int,
@@ -112,10 +99,7 @@ def confirm_order(
     order = db.get(Order, order_id)
 
     if order is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found.",
-        )
+        raise HTTPException(status_code=404, detail="Order not found.")
 
     if order.status != "awaiting_confirmation":
         raise HTTPException(
@@ -139,14 +123,13 @@ def confirm_order(
         "total_amount": order.total_amount,
         "message": "Your order has been confirmed successfully.",
     }
+
+
 def cancel_order(db: Session, order_id: int):
     order = db.get(Order, order_id)
 
     if order is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found.",
-        )
+        raise HTTPException(status_code=404, detail="Order not found.")
 
     if order.status != "awaiting_confirmation":
         raise HTTPException(
@@ -163,6 +146,7 @@ def cancel_order(db: Session, order_id: int):
         "status": order.status,
         "message": "Your order has been cancelled.",
     }
+
 
 def get_order_history(db: Session, session_id: str):
     orders = db.scalars(

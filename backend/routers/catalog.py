@@ -168,9 +168,11 @@ def get_recommendations(
     city: str | None = None,
     veg_type: str | None = None,
     jain_friendly: bool | None = None,
+    min_price: float | None = Query(default=None, ge=0),
     max_price: float | None = Query(default=None, gt=0),
-    max_spice_level: int | None = Query(default=None, ge=1, le=5),
+    max_spice_level: int | None = Query(default=None, ge=0, le=5),
     exclude_allergens: str | None = None,
+    dish_query: str | None = None,
     limit: int = Query(default=10, ge=1, le=50),
     db: Session = Depends(get_db),
 ):
@@ -190,10 +192,12 @@ def get_recommendations(
     ]
 
     results = recommend_foods(
+        dish_query=dish_query,
         db=db,
         city=city,
         veg_type=veg_type,
         jain_friendly=jain_friendly,
+        min_price=min_price,
         max_price=max_price,
         max_spice_level=max_spice_level,
         exclude_allergens=excluded,
@@ -209,4 +213,78 @@ def get_recommendations(
             }
             for food, restaurant in results
         ],
+    }
+
+@router.get("/filter-options")
+def get_filter_options(
+    city: str | None = None,
+    veg_type: str | None = None,
+    dish_query: str | None = None,
+    db: Session = Depends(get_db),
+):
+    # Get cities available in the database.
+    cities = [
+        row[0]
+        for row in db.query(Restaurant.city)
+        .filter(Restaurant.city.isnot(None))
+        .distinct()
+        .order_by(Restaurant.city)
+        .all()
+    ]
+
+    # Build a food query using the selected filters.
+    query = (
+        db.query(Food)
+        .join(Restaurant, Food.restaurant_id == Restaurant.id)
+    )
+
+    if city:
+        query = query.filter(Restaurant.city.ilike(city.strip()))
+
+    if veg_type:
+        normalized_type = veg_type.strip().lower()
+        if normalized_type not in {"veg", "nonveg", "egg"}:
+            raise HTTPException(
+                status_code=400,
+                detail="veg_type must be veg, nonveg, or egg",
+            )
+        if dish_query:
+            query = query.filter(
+                Food.name.ilike(f"%{dish_query.strip()}%")
+            )
+        query = query.filter(Food.veg_type == normalized_type)
+
+    foods = query.all()
+
+    food_types = sorted({
+        item[0]
+        for item in db.query(Food.veg_type)
+        .filter(Food.veg_type.isnot(None))
+        .distinct()
+        .all()
+    })
+
+    allergens = sorted({
+        str(allergen).strip()
+        for food in foods
+        for allergen in (food.allergens or [])
+        if str(allergen).strip()
+    })
+
+    prices = [food.price for food in foods if food.price is not None]
+
+    return {
+        "cities": cities,
+        "food_types": food_types,
+        "dishes": sorted({food.name for food in foods if food.name}),
+        "allergens": allergens,
+        "price_range": {
+            "min": min(prices) if prices else 0,
+            "max": max(prices) if prices else 0,
+        },
+        "spice_levels": sorted({
+            food.spice_level
+            for food in foods
+            if food.spice_level is not None
+        }),
     }
